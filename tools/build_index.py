@@ -18,11 +18,15 @@ for pi,(w,h,body) in enumerate(pages,1):
     ws=[(float(a),float(b),float(c),float(d),html.unescape(t)) for a,b,c,d,t in wpat.findall(body)]
     content=[x for x in ws if x[3]<H-60]  # exclude footer page number
     bottom[pi]=max([x[3] for x in content],default=0); top[pi]=min([x[1] for x in content],default=0)
+    prev=None
     for x0,y0,x1,y1,t in ws:
+        sep_star=bool(prev and prev[4]=='*' and abs(prev[1]-y0)<3 and x0-prev[2]<20)
+        prev=(x0,y0,x1,y1,t)
         if x0>110 or t.endswith(',') or t.startswith('('): continue
         m=pat.match(t)
         if not m: continue
         star,s,n=m.groups()
+        star=star or ('*' if sep_star else '')
         if s not in order: continue
         marks.append(dict(p=pi,y=round(y0,1),s=s,n=int(n),star=bool(star),t=t))
 QS=dict(zip(order,[8,16,24,30,32,40,46,48,56,64,68,74,76,82,90,94,98,102,106,116,120,124]))

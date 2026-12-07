@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Learner's Manual Navigator</title>
-<meta name="claude:search" content="A study companion for a biology problem-set manual PDF. Pick any problem set or type a problem number to jump to it, and the matching answer from the key appears beside the problem, hidden under a yellow index card you slide down to peek. Works like a split-screen PDF reader with an answer key, progress check-offs and search.">
+<meta name="claude:search" content="A study companion for problem-set PDFs such as a biology course manual. Pick any problem set or type a problem number to jump to it, and the matching answer from the key appears beside the problem, hidden under a yellow index card you slide down to peek. Works like a split-screen PDF reader with an answer key, progress check-offs and search.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -39,7 +39,7 @@ button{cursor:pointer}
 </style>
 <div class="app" id="app">
 <header class="top">
-  <div class="brand">Learner's Manual<small>26th ed. · UN2005</small></div>
+  <div class="brand" id="brand">Learner's Manual<small>26th ed. · UN2005</small></div>
   <form class="go" id="goForm" autocomplete="off"><input id="goIn" placeholder="Go to e.g. 7-11" aria-label="Go to problem"><button class="btn">Go</button></form>
   <button class="btn" id="ansBtn" type="button" aria-pressed="true">Close answers</button>
   <button class="btn" id="openBtn" type="button">Open PDF</button>
@@ -71,11 +71,18 @@ button{cursor:pointer}
 .grid button.cur{outline:2px solid var(--ink);outline-offset:-1px}
 .legend{font-size:12px;color:var(--mute);padding:12px 8px 0;line-height:1.6}
 .legend i{font-style:normal;color:var(--red);font-weight:700}
+.docinfo{margin:14px 8px 0;border-top:1px solid var(--line);padding-top:10px;font-size:13px}
+.docinfo summary{cursor:pointer;font-weight:600;padding:4px 0}
+.docinfo p{color:var(--mute);margin:6px 0 10px;line-height:1.45}
+.kform label{display:block;font-weight:600;margin-bottom:4px}
+.krow{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.krow input{width:90px;height:38px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);font-size:16px}
 </style>
 <nav class="rail" id="rail" aria-label="Problem sets">
   <input class="search" id="q" type="search" placeholder="Search problem text…" aria-label="Search problem text">
   <ul class="res" id="res"></ul>
   <div id="sets"></div>
+  <details class="docinfo" id="docinfo"><summary>This document</summary><div id="docBody"></div></details>
   <p class="legend"><i>Red</i> numbers are starred exam problems: save them for last. Keys: ← → move between problems, Space peeks, A shows all, D marks done, H opens or closes the answer panel.</p>
 </nav>
 
@@ -85,7 +92,7 @@ button{cursor:pointer}
 .phead h2,.ahead h2{margin:0;font-size:16px;line-height:1.25;flex:1}
 .phead h2 span{display:block;font-weight:500;color:var(--mute);font-size:13px}
 .pages{padding:16px;display:grid;gap:14px;max-width:900px;margin:0 auto}
-.pg{position:relative;aspect-ratio:612/792;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08),0 6px 20px rgba(0,0,0,.06);border-radius:3px;overflow:hidden;cursor:pointer}
+.pg{position:relative;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08),0 6px 20px rgba(0,0,0,.06);border-radius:3px;overflow:hidden;cursor:pointer}
 .pg canvas{position:absolute;inset:0;width:100%;height:100%}
 .pg .n{position:absolute;right:8px;bottom:6px;font-size:11px;color:#888}
 .band{position:absolute;left:0;right:0;background:rgba(255,216,74,.22);border-left:4px solid #e9b800;pointer-events:none;transition:top .2s,height .2s}
@@ -100,8 +107,8 @@ button{cursor:pointer}
   <div id="warn"></div>
   <div class="pages" id="pages">
     <div class="drop" id="drop">
-      <h3>Open your Learner's Manual</h3>
-      <p>Pick or drop the 2026 PDF. It stays in this browser (nothing is uploaded), and it reopens automatically next time.</p>
+      <h3>Open a problem-set PDF</h3>
+      <p>Your 2026 Learner's Manual is recognized automatically. Other PDFs with numbered problems (like 3-12, 4.7 or 5.) work too, with or without an answer key at the back. The file stays in this browser and reopens next time.</p>
       <button class="btn y" type="button" id="dropBtn">Choose PDF</button>
       <p id="loadMsg" style="margin:14px 0 0"></p>
     </div>
@@ -131,6 +138,8 @@ button{cursor:pointer}
 .cover.gone{top:100%!important;box-shadow:none}
 .more{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
 .empty{color:var(--mute);padding:30px 4px}
+.blank{min-height:260px;border:1.5px dashed var(--line);border-radius:6px;padding:18px;color:var(--mute)}
+.blank p{margin:0 0 6px}
 .strip{display:none;flex:1;align-items:center;justify-content:center;border:0;background:var(--card);color:var(--cardink);font-family:Kalam,cursive;font-size:18px;padding:16px 0;background-image:repeating-linear-gradient(90deg,transparent 0 27px,rgba(80,110,200,.2) 27px 28px)}
 .strip span{writing-mode:vertical-rl;white-space:nowrap}
 .strip:hover{filter:brightness(.97)}
@@ -158,23 +167,31 @@ button{cursor:pointer}
 <script>
 {
 const $=id=>document.getElementById(id);
-const H=792,W=612,CX0=36,CX1=576,OFF=7; // printed page = pdf page - 7
 const lib=window.pdfjsLib||window['pdfjs-dist/build/pdf'];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-const prog=store.get('lm-progress-v1',{});   // {"7-11":{d:1,f:1}}
+const r1=v=>Math.round(v*10)/10;
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
 const prefs=store.get('lm-prefs-v1',{open:false,full:false});
 const phone=()=>matchMedia('(max-width:640px)').matches;
 const ansHidden=()=>!!prefs.hide&&!phone();
-const S={pdf:null,si:0,pi:0,reveal:0,text:{},progScroll:0};
-const id=(s,p)=>s.id+'-'+p[0];
-const sets=IDX;
+
+/* The 2026 Learner's Manual has a checked, built-in index; any other PDF is read and indexed on open. */
+const MANUAL=IDX.map(s=>({id:s.id,t:s.t,q:s.q,p:s.p.map(([n,st,q,qs,a])=>({n,lab:s.id+'-'+n,star:!!st,q,qs,a}))}));
+const MANUAL_DOC={kind:'manual',name:"Learner's Manual",sub:'26th ed. · UN2005',off:7,cx:[36,576],hasKey:true,progKey:'lm-progress-v1',lastKey:'lm-last-v1'};
+const S={pdf:null,doc:MANUAL_DOC,sets:MANUAL,pages:null,si:0,pi:0,reveal:0,text:{},progScroll:0,tok:0};
+let prog=store.get(MANUAL_DOC.progKey,{});
+const cur=()=>S.sets[S.si]?.p[S.pi];
+const dims=n=>{const P=S.pages?.[n-1];return P?{w:P.w,h:P.h}:{w:612,h:792}};
+const plab=n=>(S.doc.off?'p. ':'PDF p. ')+(n-S.doc.off);
+const norm=s=>String(s||'').toLowerCase().replace(/^p(?=\d)/,'').replace(/\s+/g,'').replace(/[.–_]/g,'-').replace(/[^a-z0-9-]/g,'').replace(/-+$/,'');
 
 /* ---------- rail ---------- */
+function drawBrand(){$('brand').innerHTML=esc(S.doc.name)+(S.doc.sub?`<small>${esc(S.doc.sub)}</small>`:'')}
 function drawRail(){
-  $('sets').innerHTML=sets.map((s,i)=>{
-    const done=s.p.filter(p=>prog[id(s,p)]?.d).length;
-    return `<div class="set${i===S.si?' on':''}"><button data-s="${i}"><span class="num">${esc(s.id)}</span><span class="ttl">${esc(s.t)}</span><span class="cnt">${done}/${s.p.length}</span></button><div class="grid">${s.p.map((p,j)=>{const g=prog[id(s,p)]||{};return `<button data-s="${i}" data-p="${j}" class="${p[1]?'st ':''}${g.d?'dn ':''}${g.f?'fl ':''}${i===S.si&&j===S.pi?'cur':''}" title="${esc(id(s,p))}${p[1]?' (starred)':''}">${p[1]?'*':''}${p[0]}</button>`}).join('')}</div></div>`}).join('');
+  if(!S.sets.length){$('sets').innerHTML='<p class="legend">No numbered problems were found in this PDF. The pages are shown as a plain reader.</p>';return}
+  $('sets').innerHTML=S.sets.map((s,i)=>{
+    const done=s.p.filter(p=>prog[p.lab]?.d).length;
+    return `<div class="set${i===S.si?' on':''}"><button data-s="${i}"><span class="num">${esc(s.id)}</span><span class="ttl">${esc(s.t)}</span><span class="cnt">${done}/${s.p.length}</span></button><div class="grid">${s.p.map((p,j)=>{const g=prog[p.lab]||{};return `<button data-s="${i}" data-p="${j}" class="${p.star?'st ':''}${g.d?'dn ':''}${g.f?'fl ':''}${i===S.si&&j===S.pi?'cur':''}" title="${esc(p.lab)}${p.star?' (starred)':''}">${p.star?'*':''}${p.n}</button>`}).join('')}</div></div>`}).join('');
 }
 $('sets').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
@@ -182,37 +199,253 @@ $('sets').addEventListener('click',e=>{
   if(b.dataset.p!=null){go(si,+b.dataset.p,true);closeSets();showTab('prob')}
   else if(si!==S.si){go(si,0,true)}
 });
+function drawDocInfo(){
+  const d=S.doc,box=$('docBody');
+  if(d.kind==='manual'){box.innerHTML='<p>Recognized as the 2026 Learner\'s Manual (26th ed.). Every problem is matched to its answer from a checked index.</p>';return}
+  const n=S.sets.reduce((a,s)=>a+s.p.length,0),na=S.sets.reduce((a,s)=>a+s.p.filter(p=>p.a).length,0);
+  box.innerHTML=`<p>Found ${n} problem${n===1?'':'s'} in ${S.sets.length} set${S.sets.length===1?'':'s'}. ${d.hasKey?`Answer key starts on PDF p. ${d.keyStart}; ${na} of ${n} answers matched.`:'No answer key found, so the answer side is left blank.'}${d.ov!=null?' (Set by you.)':''}</p>
+  <form id="kForm" class="kform"><label for="kIn">Answer key starts on PDF page</label><div class="krow"><input id="kIn" type="number" min="1" max="${S.pages.length}" inputmode="numeric" value="${d.hasKey?d.keyStart:''}" placeholder="page"><button class="btn">Apply</button></div>
+  <div class="krow">${d.hasKey?'<button class="btn" type="button" id="kNone">No answer key</button>':''}${d.ov!=null?'<button class="btn" type="button" id="kAuto">Auto-detect</button>':''}</div></form>`;
+  $('kForm').onsubmit=e=>{e.preventDefault();const v=parseInt($('kIn').value,10);if(v>=1&&v<=S.pages.length)reDetect(v)};
+  if($('kNone'))$('kNone').onclick=()=>reDetect(0);
+  if($('kAuto'))$('kAuto').onclick=()=>reDetect(null);
+}
+function reDetect(ov){
+  if(ov==null)store.del(S.doc.ovKey);else store.set(S.doc.ovKey,ov);
+  const r=detect(S.pages,ov,S.doc);setDoc(r.doc,r.sets,true);
+}
 
 /* ---------- pdf loading ---------- */
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('lm-manual',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
-async function saveBuf(buf){try{const db=await idb();await new Promise((res,rej)=>{const t=db.transaction('f','readwrite');t.objectStore('f').put(buf,'pdf');t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch(e){console.warn(e)}}
+async function saveBuf(v){try{const db=await idb();await new Promise((res,rej)=>{const t=db.transaction('f','readwrite');t.objectStore('f').put(v,'pdf');t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch(e){console.warn(e)}}
 async function loadBuf(){try{const db=await idb();return await new Promise(res=>{const r=db.transaction('f').objectStore('f').get('pdf');r.onsuccess=()=>res(r.result||null);r.onerror=()=>res(null)})}catch{return null}}
-async function openBuf(buf,save){
+function progressCard(title,msg){$('pages').innerHTML=`<div class="drop"><h3>${esc(title)}</h3><p id="loadMsg">${esc(msg)}</p></div>`}
+async function openBuf(buf,name,save){
   if(!lib){$('loadMsg').textContent='The PDF reader library did not load. Check your connection and reload.';return}
-  $('loadMsg').textContent='Opening…';
+  const tok=++S.tok;
+  $('loadMsg')&&($('loadMsg').textContent='Opening…');
+  let pdf;
   try{
-    if(save)await saveBuf(buf.slice(0));
-    S.pdf=await lib.getDocument({data:new Uint8Array(buf.slice(0)),isEvalSupported:false}).promise;
-  }catch(e){$('loadMsg').textContent='Could not open that file as a PDF.';return}
-  $('warn').innerHTML=S.pdf.numPages!==240?'<div class="warn">This PDF has '+S.pdf.numPages+' pages; the 2026 26th edition has 240, so problems may not line up. Open the 2026 edition for exact matches.</div>':'';
-  $('openBtn').textContent='Change PDF';
-  cache.clear();buildPages();showAnswer();requestAnimationFrame(scrollToProblem);indexText();
+    if(save)await saveBuf({buf:buf.slice(0),name});
+    pdf=await lib.getDocument({data:new Uint8Array(buf.slice(0)),isEvalSupported:false}).promise;
+  }catch(e){$('loadMsg')&&($('loadMsg').textContent='Could not open that file as a PDF.');return}
+  if(tok!==S.tok)return;
+  S.pdf=pdf;S.pages=null;S.text={};cache.clear();$('warn').innerHTML='';$('openBtn').textContent='Change PDF';
+  if(await isManual(pdf)){
+    setDoc(MANUAL_DOC,MANUAL);
+    setTimeout(async()=>{const pages=await extract(pdf,tok);if(pages&&tok===S.tok){S.pages=pages;buildText()}},1200);
+    return;
+  }
+  const title=(name||'PDF').replace(/\.pdf$/i,'');
+  progressCard('Reading '+title+'…','Finding the problems and answer key.');
+  const pages=await extract(pdf,tok,n=>{const m=$('loadMsg');if(m)m.textContent=`Finding the problems and answer key… page ${n} of ${pdf.numPages}`});
+  if(!pages||tok!==S.tok)return;
+  S.pages=pages;
+  const fp=String(pdf.fingerprints?.[0]||(title+'-'+pdf.numPages)).replace(/[^A-Za-z0-9]/g,'').slice(0,40);
+  const base={kind:'auto',name:title,off:0,progKey:'lm-progress-'+fp,lastKey:'lm-last-'+fp,ovKey:'lm-keyov-'+fp};
+  const r=detect(pages,store.get(base.ovKey,null),base);
+  setDoc(r.doc,r.sets);buildText();
 }
-async function pick(f){if(!f)return;openBuf(await f.arrayBuffer(),true)}
-$('file').onchange=e=>pick(e.target.files[0]);
-$('openBtn').onclick=$('dropBtn').onclick=()=>$('file').click();
+async function isManual(pdf){
+  if(pdf.numPages!==240)return false;
+  try{const tc=await(await pdf.getPage(1)).getTextContent();return /learner.s\s*manual/i.test(tc.items.map(i=>i.str).join(' '))}catch{return false}
+}
+function setDoc(doc,sets,keepPlace){
+  const was=keepPlace?cur()?.lab:null;
+  S.doc=doc;S.sets=sets;prog=store.get(doc.progKey,{});
+  let at=was?find(was):null;
+  at=at||find(location.hash.slice(1))||store.get(doc.lastKey,[0,0]);
+  S.si=Math.min(at[0]||0,Math.max(0,sets.length-1));S.pi=sets[S.si]?.p[at[1]]?at[1]:0;
+  $('goIn').placeholder='Go to e.g. '+(sets[0]?.p[Math.min(2,sets[0].p.length-1)]?.lab||'1-1');
+  drawBrand();buildPages();showAnswer();drawDocInfo();updateHash();
+  requestAnimationFrame(()=>scrollToProblem(true));
+}
+async function pick(f){if(!f)return;openBuf(await f.arrayBuffer(),f.name,true)}
+$('file').onchange=e=>{pick(e.target.files[0]);e.target.value=''};
+$('openBtn').onclick=()=>$('file').click();
+document.addEventListener('click',e=>{if(e.target.id==='dropBtn')$('file').click()});
 const pr=$('prob');
 pr.addEventListener('dragover',e=>{e.preventDefault();$('drop')?.classList.add('over')});
 pr.addEventListener('dragleave',()=>$('drop')?.classList.remove('over'));
 pr.addEventListener('drop',e=>{e.preventDefault();pick(e.dataTransfer.files[0])});
 
+/* ---------- reading text: pages -> lines ---------- */
+const med=a=>{const b=[...a].sort((x,y)=>x-y);return b.length?b[b.length>>1]:0};
+function joinItems(items,fh){let t='',end=-1e9;for(const it of items){if(t&&it.x-end>fh*.15&&!t.endsWith(' '))t+=' ';t+=it.s;end=it.x+it.w}return t.replace(/\s+/g,' ').trim()}
+async function extract(pdf,tok,onProg){
+  const pages=[];
+  for(let n=1;n<=pdf.numPages;n++){
+    if(tok!==S.tok)return null;
+    let w=612,h=792,lines=[];
+    try{
+      const pg=await pdf.getPage(n);const [x0,y0,x1,y1]=pg.view;w=x1-x0;h=y1-y0;
+      const tc=await pg.getTextContent();
+      const items=tc.items.filter(it=>it.str&&it.str.trim()).map(it=>{const fh=Math.hypot(it.transform[2],it.transform[3])||it.height||10;return{s:it.str,x:it.transform[4]-x0,base:h-(it.transform[5]-y0),fh,w:it.width||it.str.length*fh*.5}}).sort((a,b)=>a.base-b.base||a.x-b.x);
+      for(const it of items){let L=lines.find(l=>Math.abs(l.base-it.base)<Math.max(2.5,it.fh*.35));if(!L){L={base:it.base,items:[]};lines.push(L)}L.items.push(it)}
+      for(const L of lines){
+        L.items.sort((a,b)=>a.x-b.x);L.fh=med(L.items.map(i=>i.fh));L.top=L.base-L.fh*.85;L.x=L.items[0].x;
+        L.t=joinItems(L.items,L.fh);L.lt=joinItems(L.items.filter(i=>i.fh>=L.fh*.75),L.fh);
+        const it=L.items[L.items.length-1];L.end=it.x+it.w;
+        L.ft=(L.top>h*.9||L.top<h*.06)&&(/^[\divxlc\s.\-–|]+$/i.test(L.t)||L.t.length<=4);
+        delete L.items;
+      }
+      lines.sort((a,b)=>a.top-b.top);
+    }catch(e){}
+    const body=lines.filter(l=>!l.ft);
+    pages.push({n,w,h,lines,bot:body.length?Math.max(...body.map(l=>l.top+l.fh*1.2)):0,topc:body.length?Math.min(...body.map(l=>l.top)):h});
+    if(onProg&&(n%4===0||n===pdf.numPages))onProg(n);
+  }
+  return pages;
+}
+
+/* ---------- finding problems and the key ---------- */
+const PRE=/^(?:problem|question|exercise|prob\.?|q\.?)\s*/i;
+const SETRE=/^(?:problem\s*set|chapter|section|unit|homework|hw|assignment|exam|quiz|lecture|part|week|topic|module)\s*#?\s*(\d{1,2}[A-Za-z]?)\b/i;
+const KEYRE=/^(?:answer\s*key|answers?\b|solutions?\b|keys?\s+to\b|keys?$|key\s+for\b|worked\s+solutions)/i;
+function parseLabel(t){
+  if(/\bcont(?:inued|'d|\.|\b)/i.test(t.slice(0,40)))return null;
+  let star=false;if(t[0]==='*'){star=true;t=t.slice(1).trim()}
+  let pre=false;const m0=PRE.exec(t);if(m0&&/\d/.test(t[m0[0].length]||'')){t=t.slice(m0[0].length);pre=true}
+  if(!t||t[0]==='(')return null;
+  let m=/^(\d{1,2}[A-Za-z]?)[-.–](\d{1,3})(?:[.):]|(?=\s|$))/.exec(t);
+  if(m&&!/^0/.test(m[1]))return{kind:'c',set:m[1].toUpperCase(),n:+m[2],star};
+  m=/^(\d{1,3})[.)](?=\s|$|[A-Z])/.exec(t)||(pre?/^(\d{1,3})(?:[.:]|(?=\s|$))/.exec(t):null);
+  if(m)return{kind:'s',n:+m[1],star};
+  return null;
+}
+const KEEPUP=new Set(['DNA','RNA','MRNA','TRNA','RRNA','ATP','ADP','NADH','PCR','I','II','III','IV','V','VI','RNAI','CRISPR','PH','UV']);
+function sentence(t){t=t.replace(/[.…·\s]{3,}\d*\s*$/,'').trim();if(t!==t.toUpperCase()||!/[A-Z]{3}/.test(t))return t;return t.toLowerCase().replace(/[a-z0-9']+/g,(w,i)=>KEEPUP.has(w.toUpperCase())?w.toUpperCase():(i===0?w.charAt(0).toUpperCase()+w.slice(1):w))}
+function headTitle(h,fallback){
+  if(!h)return fallback;
+  const rest=h.t.replace(SETRE,'').replace(/^[\s:.\-–—#]+/,'').trim();
+  if(rest.replace(/[.…·\s\d]/g,'').length>3)return sentence(rest);
+  if(h.next&&h.next.length>3&&h.next.length<90&&!parseLabel(h.next))return sentence(h.next);
+  return fallback;
+}
+function seqC(list){
+  // per set, keep the longest run of increasing numbers so a stray label can't knock out real ones
+  const by=new Map();list.forEach((c,i)=>{if(!by.has(c.set))by.set(c.set,[]);by.get(c.set).push(i)});
+  const keep=new Set();
+  for(const idx of by.values()){
+    const dp=[],pv=[];let best=-1;
+    idx.forEach((ii,a)=>{const n=list[ii].n;dp[a]=n<=12?1:0;pv[a]=-1;
+      for(let b=0;b<a;b++){const m=list[idx[b]].n;if(dp[b]&&m<n&&n-m<=8&&dp[b]+1>dp[a]){dp[a]=dp[b]+1;pv[a]=b}}
+      if(dp[a]&&(best<0||dp[a]>dp[best]))best=a});
+    for(let a=best;a>=0;a=pv[a])keep.add(idx[a]);
+  }
+  return list.filter((c,i)=>keep.has(i));
+}
+function sectionize(list,heads){
+  const ev=[...list.map(c=>({c,p:c.p,y:c.y})),...heads.map(h=>({h,p:h.p,y:h.y}))].sort((a,b)=>a.p-b.p||a.y-b.y);
+  const secs=[];let curS=null,last=0;
+  for(const e of ev){
+    if(e.h){if(!curS||curS.items.length){curS={hid:e.h.id,head:e.h,items:[]};secs.push(curS);last=0}else{curS.hid=e.h.id;curS.head=e.h}continue}
+    const c=e.c;
+    if(!curS||(c.n<=2&&last>=2)){if(!curS||curS.items.length){curS={items:[]};secs.push(curS)}last=0}
+    if(c.n>last&&c.n<=last+8){curS.items.push(c);last=c.n}
+  }
+  return secs.filter(s=>s.items.length);
+}
+function segsFor(pages,list,i,zoneEnd){
+  const m=list[i],nx=list[i+1];let endp,endy=null;
+  if(nx&&nx.p<=zoneEnd){if(nx.sec!==m.sec&&nx.p>m.p)endp=nx.p-1;else{endp=nx.p;endy=nx.y}}
+  else endp=Math.min(zoneEnd,m.p+2);
+  const out=[];let p=m.p,y=m.y-4;
+  for(;;){
+    const P=pages[p-1];
+    if(p===endp&&endy!=null){if(endy-y>8)out.push([p,r1(y),r1(endy-3)]);break}
+    if(P.bot-y>8)out.push([p,r1(y),r1(P.bot+3)]);
+    if(p>=endp)break;p++;y=Math.max(pages[p-1].topc-4,20);
+  }
+  return out.length?out:[[m.p,r1(m.y-4),r1(Math.min(pages[m.p-1].h,m.y+60))]];
+}
+function detect(pages,ov,base){
+  const cands=[],heads=[],keyHeads=[];
+  for(const P of pages){
+    const xs=P.lines.filter(l=>!l.ft).map(l=>l.x).sort((a,b)=>a-b);const mx=xs.length?xs[Math.floor(xs.length*.05)]:0;
+    P.lines.forEach((L,i)=>{
+      if(L.ft)return;
+      if(L.top<P.h*.35&&L.t.length<90){
+        const hm=SETRE.exec(L.t);
+        if(hm){const nx=P.lines[i+1];heads.push({p:P.n,y:L.top,id:hm[1].toUpperCase(),t:L.t,next:nx&&!nx.ft?nx.t:''})}
+        if(L.t.length<60&&KEYRE.test(L.t))keyHeads.push(P.n);
+      }
+      if(L.x>mx+P.w*.12)return;
+      const lab=parseLabel(L.lt);if(lab)cands.push({...lab,p:P.n,y:L.top});
+    });
+  }
+  const nc=cands.filter(c=>c.kind==='c').length,ns=cands.length-nc;
+  const compound=nc>=6&&nc>=ns*.4;
+  const use=cands.filter(c=>c.kind===(compound?'c':'s'));
+  const raw=c=>compound?c.set+'-'+c.n:String(c.n);
+  let ks=null;
+  if(ov!=null)ks=ov>0?ov:null;
+  else{
+    if(compound){
+      // try each page as the start of the key; keep the split where the most problems find a matching answer
+      const score=pg=>{const q=new Set(seqC(use.filter(c=>c.p<pg)).map(raw));return seqC(use.filter(c=>c.p>=pg)).filter(c=>q.has(raw(c))).length};
+      let best=0,bp=null;
+      for(const pg of new Set([...use.map(c=>c.p),...keyHeads])){const v=score(pg);if(v>=best&&v>0){best=v;bp=pg}}
+      const nq=seqC(use.filter(c=>!bp||c.p<bp)).length;
+      if(bp&&best>=3&&best>=nq*.2){ks=bp;const k2=keyHeads.filter(k=>k<ks&&k>=ks-3&&!use.some(c=>c.p>=k&&c.p<ks));if(k2.length)ks=Math.min(...k2)}
+    }
+    if(!ks)for(const k of keyHeads){if(use.filter(c=>c.p<k).length>=3&&use.filter(c=>c.p>=k).length>=3){ks=k;break}}
+  }
+  const zq=ks?ks-1:pages.length;
+  const Qc=use.filter(c=>c.p<=zq),Ac=ks?use.filter(c=>c.p>=ks):[];
+  let groups=[];   // [{id,title,head,items:[q],ans:Map n->a}]
+  if(compound){
+    const qf=seqC(Qc),af=seqC(Ac);const by=new Map();
+    for(const c of qf){if(!by.has(c.set))by.set(c.set,{id:c.set,items:[],ans:new Map()});by.get(c.set).items.push(c)}
+    for(const a of af)by.get(a.set)?.ans.set(a.n,a);
+    groups=[...by.values()];
+    const big=groups.some(g=>g.items.length>=3);if(big)groups=groups.filter(g=>g.items.length>=2);
+    for(const g of groups){const f=g.items[0];g.head=heads.filter(h=>h.id===g.id&&(h.p<f.p||(h.p===f.p&&h.y<f.y))).pop()||heads.find(h=>h.id===g.id&&h.p<=zq);g.title=headTitle(g.head,'Problem set '+g.id)}
+    for(const g of groups)for(const c of g.items)c.sec=g.id;
+    for(const a of af)a.sec=a.set;
+  }else{
+    const qs=sectionize(Qc,heads.filter(h=>h.p<=zq)),as=ks?sectionize(Ac,heads.filter(h=>h.p>=ks)):[];
+    const ids=qs.map(s=>s.hid);const uniq=ids.every(Boolean)&&new Set(ids).size===ids.length;
+    groups=qs.map((s,i)=>({id:uniq?s.hid:String(i+1),head:s.head,items:s.items,ans:new Map(),title:headTitle(s.head,qs.length===1?(base.name||'Problems'):'Part '+(i+1))}));
+    let nextQ=0;
+    for(const a of as){
+      let gi=a.hid?groups.findIndex((g,j)=>j>=nextQ&&g.head&&g.head.id===a.hid):-1;
+      if(gi<0)gi=nextQ;if(gi>=groups.length)break;
+      for(const c of a.items)groups[gi].ans.set(c.n,c);nextQ=gi+1;
+    }
+    groups.forEach((g,i)=>{for(const c of g.items)c.sec=i});
+    as.forEach((s,i)=>{for(const c of s.items)c.sec='a'+i});
+  }
+  const single=!compound&&groups.length===1;
+  const qList=groups.flatMap(g=>g.items).sort((a,b)=>a.p-b.p||a.y-b.y);
+  const aList=groups.flatMap(g=>[...g.ans.values()]).sort((a,b)=>a.p-b.p||a.y-b.y);
+  const qSeg=new Map(qList.map((c,i)=>[c,segsFor(pages,qList,i,zq)]));
+  const aSeg=new Map(aList.map((c,i)=>[c,segsFor(pages,aList,i,pages.length)]));
+  const sets=groups.map(g=>{
+    const p=g.items.map(c=>{const a=g.ans.get(c.n);return{n:c.n,lab:single?String(c.n):g.id+'-'+c.n,star:c.star,q:[c.p,r1(c.y)],qs:qSeg.get(c),a:a?aSeg.get(a):null}});
+    const first=g.items[0].p,start=g.head&&g.head.p<=first&&first-g.head.p<=1?g.head.p:first;
+    const end=Math.max(...p.map(x=>x.qs[x.qs.length-1][0]));
+    return{id:g.id,t:g.title,q:[start,end],p};
+  });
+  const na=sets.reduce((a,s)=>a+s.p.filter(x=>x.a).length,0);
+  const zone=ks?pages.slice(ks-1):pages;const lx=[],le=[];
+  zone.forEach(P=>P.lines.forEach(L=>{if(!L.ft){lx.push(L.x);le.push(L.end)}}));
+  lx.sort((a,b)=>a-b);le.sort((a,b)=>a-b);
+  const W0=pages[0]?.w||612;
+  const cx=lx.length?[Math.max(0,lx[Math.floor(lx.length*.03)]-14),Math.min(W0,le[Math.floor(le.length*.97)]+14)]:[0,W0];
+  const total=sets.reduce((a,s)=>a+s.p.length,0);
+  const doc={...base,cx,hasKey:!!ks&&na>0,keyStart:ks,ov,sub:total?`${total} problems${ks&&na?'':' · no answer key'}`:'no numbered problems found'};
+  return{doc,sets};
+}
+
 /* ---------- rendering ---------- */
 const cache=new Map();let queue=Promise.resolve();
 function renderPage(n,scale){
-  const key=n+'@'+scale.toFixed(3);
+  const key=S.tok+':'+n+'@'+scale.toFixed(3);
   if(cache.has(key)){const c=cache.get(key);cache.delete(key);cache.set(key,c);return c}
+  const pdf=S.pdf;
   const job=queue.then(async()=>{
-    const page=await S.pdf.getPage(n);const vp=page.getViewport({scale});
+    const page=await pdf.getPage(n);const vp=page.getViewport({scale});
     const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
     await page.render({canvasContext:c.getContext('2d',{alpha:false}),viewport:vp}).promise;return c});
   queue=job.catch(()=>{});cache.set(key,job);
@@ -224,11 +457,11 @@ const dpr=()=>Math.min(window.devicePixelRatio||1,2.5);
 /* ---------- problem pages ---------- */
 let io;
 function buildPages(){
-  const s=sets[S.si];
-  $('pTitle').innerHTML=`Problem Set ${esc(s.id)}<span>${esc(s.t)}</span>`;
+  const s=S.sets[S.si];
+  $('pTitle').innerHTML=s?`${S.doc.kind==='manual'?'Problem Set ':(/^\d/.test(s.id)&&S.sets.length>1?'Set ':'')}${S.sets.length>1||S.doc.kind==='manual'?esc(s.id):''}<span>${esc(s.t)}</span>`:(S.pdf?'Document<span>No numbered problems found</span>':'Problem sets<span>Open a PDF to start</span>');
   if(!S.pdf){drawRail();return}
-  const list=[];for(let n=s.q[0];n<=s.q[1];n++)list.push(n);
-  $('pages').innerHTML=list.map(n=>`<div class="pg" data-n="${n}"><canvas></canvas><span class="n">p. ${n-OFF}</span></div>`).join('');
+  const list=[];const [a,b]=s?s.q:[1,S.pdf.numPages];for(let n=a;n<=b;n++)list.push(n);
+  $('pages').innerHTML=list.map(n=>{const d=dims(n);return `<div class="pg" data-n="${n}" style="aspect-ratio:${d.w}/${d.h}"><canvas></canvas><span class="n">${plab(n)}</span></div>`}).join('');
   io?.disconnect();
   io=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting)paint(en.target)}),{root:pr,rootMargin:'900px 0px'});
   document.querySelectorAll('.pg').forEach(el=>io.observe(el));
@@ -236,98 +469,107 @@ function buildPages(){
 }
 async function paint(el){
   const w=el.clientWidth;if(!w||el.dataset.w==w)return;el.dataset.w=w;
-  const src=await renderPage(+el.dataset.n,w*dpr()/W);const c=el.querySelector('canvas');
+  const n=+el.dataset.n;const src=await renderPage(n,w*dpr()/dims(n).w);const c=el.querySelector('canvas');
   c.width=src.width;c.height=src.height;c.getContext('2d').drawImage(src,0,0);
 }
-function pgEl(n){return document.querySelector(`.pg[data-n="${n}"]`)}
-function yOf(n,y){const el=pgEl(n);return el?el.offsetTop+y/H*el.clientHeight:0}
+const pgEl=n=>document.querySelector(`.pg[data-n="${n}"]`);
+function yOf(n,y){const el=pgEl(n);return el?el.offsetTop+y/dims(n).h*el.clientHeight:0}
 function drawBand(){
   document.querySelectorAll('.band').forEach(b=>b.remove());
-  const p=sets[S.si].p[S.pi];if(!p||!p[3])return;
-  p[3].forEach(([n,y0,y1])=>{const el=pgEl(n);if(!el)return;const b=document.createElement('div');b.className='band';b.style.top=(y0/H*100)+'%';b.style.height=((y1-y0)/H*100)+'%';el.appendChild(b)});
+  const p=cur();if(!p||!p.qs)return;
+  p.qs.forEach(([n,y0,y1])=>{const el=pgEl(n);if(!el)return;const H=dims(n).h,b=document.createElement('div');b.className='band';b.style.top=(y0/H*100)+'%';b.style.height=((y1-y0)/H*100)+'%';el.appendChild(b)});
 }
 function scrollToProblem(instant){
-  const p=sets[S.si].p[S.pi];if(!p||!p[2]||!S.pdf)return;
+  const p=cur();if(!p||!p.q||!S.pdf)return;
   S.progScroll=Date.now();
-  pr.scrollTo({top:Math.max(0,yOf(p[2][0],p[2][1])-pr.querySelector('.phead').offsetHeight-14),behavior:instant?'auto':'smooth'});
+  pr.scrollTo({top:Math.max(0,yOf(p.q[0],p.q[1])-pr.querySelector('.phead').offsetHeight-14),behavior:instant?'auto':'smooth'});
 }
+const probAt=(n,y)=>{const ps=S.sets[S.si]?.p||[];let k=-1;ps.forEach((p,j)=>{if(p.q&&(p.q[0]<n||(p.q[0]===n&&p.q[1]-6<=y)))k=j});return k};
 let raf=0;
 pr.addEventListener('scroll',()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;
-  if(!S.pdf||Date.now()-S.progScroll<700)return;
-  const line=pr.scrollTop+pr.clientHeight*.3;const ps=sets[S.si].p;let k=0;
-  ps.forEach((p,j)=>{if(p[2]&&yOf(p[2][0],p[2][1])<=line)k=j});
+  if(!S.pdf||!cur()||Date.now()-S.progScroll<700)return;
+  const line=pr.scrollTop+pr.clientHeight*.3;const ps=S.sets[S.si].p;let k=0;
+  ps.forEach((p,j)=>{if(p.q&&yOf(p.q[0],p.q[1])<=line)k=j});
   if(k!==S.pi)go(S.si,k,false);
 })});
 $('pages').addEventListener('click',e=>{
   const el=e.target.closest('.pg');if(!el)return;
-  const r=el.getBoundingClientRect();const y=(e.clientY-r.top)/r.height*H;const n=+el.dataset.n;
-  const ps=sets[S.si].p;let k=S.pi;
-  ps.forEach((p,j)=>{if(p[2]&&(p[2][0]<n||(p[2][0]===n&&p[2][1]-6<=y)))k=j});
-  if(k!==S.pi)go(S.si,k,false);
+  const r=el.getBoundingClientRect(),n=+el.dataset.n,k=probAt(n,(e.clientY-r.top)/r.height*dims(n).h);
+  if(k>=0&&k!==S.pi)go(S.si,k,false);
 });
 let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{document.querySelectorAll('.pg').forEach(el=>{if(el.dataset.w){el.dataset.w='';const r=el.getBoundingClientRect();if(r.bottom>-900&&r.top<innerHeight+900)paint(el)}});showAnswer(true)},200)});
 
 /* ---------- answer slip ---------- */
 let ansTok=0;
-async function showAnswer(keep){
-  const s=sets[S.si],p=s.p[S.pi],k=id(s,p),g=prog[k]||{};
-  $('aTitle').innerHTML=`Answer ${esc(k)}${p[1]?'<span class="st">★ Starred exam problem: try it cold first</span>':''}`;
-  $('stripId').textContent=k;
-  if(ansHidden())return;
-  const body=$('abody');
-  if(!S.pdf){body.innerHTML='<p class="empty">Open the manual PDF to see the key for '+esc(k)+'. Your place is saved.</p>';return}
-  if(!p[4]){body.innerHTML='<p class="empty">No answer found in the key for '+esc(k)+'.</p>';return}
-  if(!keep)S.reveal=prefs.open?1e9:0;
-  const segs=prefs.full?[...new Set(p[4].map(x=>x[0]))].map(n=>[n,0,H]):p[4];
-  body.innerHTML=`<div class="tools">
+function toolBtns(g,key){return `<div class="tools">
     <button class="tg dn" id="tDone" aria-pressed="${!!g.d}">${g.d?'✓ Done':'Mark done'}</button>
     <button class="tg fl" id="tFlag" aria-pressed="${!!g.f}">${g.f?'Flagged for review':'Flag for review'}</button>
-    <button class="tg" id="tOpen" aria-pressed="${!!prefs.open}">Always show answers</button>
-    <button class="tg" id="tFull" aria-pressed="${!!prefs.full}">Whole key page</button></div>
-    <div class="slip" id="slip"></div>
-    <p class="note">Key p. ${segs.map(x=>x[0]-OFF).filter((v,i,a)=>a.indexOf(v)===i).join(', ')} · Answers to later parts can depend on earlier ones, so peek only as far as you need.</p>`;
+    ${key?`<button class="tg" id="tOpen" aria-pressed="${!!prefs.open}">Always show answers</button>
+    <button class="tg" id="tFull" aria-pressed="${!!prefs.full}">Whole key page</button>`:''}</div>`}
+function bindTools(){
   $('tDone').onclick=()=>mark('d');$('tFlag').onclick=()=>mark('f');
-  $('tOpen').onclick=()=>{prefs.open=!prefs.open;store.set('lm-prefs-v1',prefs);showAnswer()};
-  $('tFull').onclick=()=>{prefs.full=!prefs.full;store.set('lm-prefs-v1',prefs);showAnswer(true)};
-  const slip=$('slip'),tok=++ansTok,w=slip.clientWidth||420,sc=w*dpr()/(CX1-CX0);
-  const cvs=segs.map(([n,y0,y1])=>{const c=document.createElement('canvas');c.width=Math.round((CX1-CX0)*sc);c.height=Math.round((y1-y0)*sc);c.style.aspectRatio=(CX1-CX0)+'/'+(y1-y0);slip.appendChild(c);return c});
+  if($('tOpen'))$('tOpen').onclick=()=>{prefs.open=!prefs.open;store.set('lm-prefs-v1',prefs);showAnswer()};
+  if($('tFull'))$('tFull').onclick=()=>{prefs.full=!prefs.full;store.set('lm-prefs-v1',prefs);showAnswer(true)};
+}
+async function showAnswer(keep){
+  const p=cur(),body=$('abody');
+  if(!p){$('aTitle').textContent='Answer';$('stripId').textContent='';if(!ansHidden())body.innerHTML=S.pdf?'<p class="empty"></p>':'<p class="empty">Pick a problem and its answer from the key shows up here, under a card you can slide down a little at a time.</p>';return}
+  const k=p.lab,g=prog[k]||{};
+  $('aTitle').innerHTML=`Answer ${esc(k)}${p.star?'<span class="st">★ Starred exam problem: try it cold first</span>':''}`;
+  $('stripId').textContent=k;
+  if(ansHidden())return;
+  if(!S.pdf){body.innerHTML='<p class="empty">Open the PDF to see the answer to '+esc(k)+'. Your place is saved.</p>';return}
+  if(!S.doc.hasKey){body.innerHTML=toolBtns(g,false)+'<div class="blank"><p>This document has no answer key, so this side is left blank.</p><p class="note">If it does have one, set the page where it starts under “This document” in the sidebar.</p></div>';bindTools();return}
+  if(!p.a){body.innerHTML=toolBtns(g,false)+'<div class="blank"><p>No answer to '+esc(k)+' was found in the key.</p></div>';bindTools();return}
+  if(!keep)S.reveal=prefs.open?1e9:0;
+  const [cx0,cx1]=S.doc.cx;
+  const segs=(prefs.full?[...new Set(p.a.map(x=>x[0]))].map(n=>[n,0,dims(n).h,0,dims(n).w]):p.a.map(([n,y0,y1])=>[n,y0,y1,cx0,Math.min(cx1,dims(n).w)]));
+  body.innerHTML=toolBtns(g,true)+`<div class="slip" id="slip"></div>
+    <p class="note">Key ${[...new Set(segs.map(x=>plab(x[0])))].join(', ')} · Answers to later parts can depend on earlier ones, so peek only as far as you need.</p>`;
+  bindTools();
+  const slip=$('slip'),tok=++ansTok,w=slip.clientWidth||420;
+  const cvs=segs.map(([n,y0,y1,x0,x1])=>{const sc=w*dpr()/(x1-x0),c=document.createElement('canvas');c.width=Math.round((x1-x0)*sc);c.height=Math.round((y1-y0)*sc);c.style.aspectRatio=(x1-x0)+'/'+(y1-y0);slip.appendChild(c);return c});
   const cover=document.createElement('div');cover.className='cover';
   cover.innerHTML=`<div class="hand">Work it out first.<small>Stuck? Slide the card down a little.</small></div><div class="row"><button class="btn" id="peek">Peek a bit more</button><button class="btn" id="all">Show whole answer</button></div>`;
   slip.appendChild(cover);
   cover.querySelector('#peek').onclick=peek;cover.querySelector('#all').onclick=showAll;
   setCover();
   for(let i=0;i<segs.length;i++){
-    const [n,y0,y1]=segs[i];const src=await renderPage(n,sc);if(tok!==ansTok)return;
-    cvs[i].getContext('2d').drawImage(src,Math.round(CX0*sc),Math.round(y0*sc),cvs[i].width,cvs[i].height,0,0,cvs[i].width,cvs[i].height);
+    const [n,y0,,x0,x1]=segs[i],sc=w*dpr()/(x1-x0);const src=await renderPage(n,sc);if(tok!==ansTok)return;
+    cvs[i].getContext('2d').drawImage(src,Math.round(x0*sc),Math.round(y0*sc),cvs[i].width,cvs[i].height,0,0,cvs[i].width,cvs[i].height);
   }
   setCover();
 }
 function setCover(){
   const slip=$('slip'),c=slip?.querySelector('.cover');if(!c)return;
-  const h=slip.scrollHeight;
-  if(S.reveal>=h-10){c.classList.add('gone');c.style.top='100%';return}
+  if(S.reveal>=slip.scrollHeight-10){c.classList.add('gone');c.style.top='100%';return}
   c.classList.remove('gone');c.style.top=S.reveal+'px';
 }
 function peek(){const slip=$('slip');if(!slip)return;S.reveal+=Math.max(110,slip.clientWidth*.22);setCover();if(S.reveal>40)slip.scrollIntoView({block:'nearest'})}
 function showAll(){S.reveal=1e9;setCover()}
-function mark(f){const k=id(sets[S.si],sets[S.si].p[S.pi]);const g=prog[k]||(prog[k]={});g[f]=g[f]?0:1;if(!g.d&&!g.f)delete prog[k];store.set('lm-progress-v1',prog);showAnswer(true);drawRail()}
+function mark(f){const p=cur();if(!p)return;const g=prog[p.lab]||(prog[p.lab]={});g[f]=g[f]?0:1;if(!g.d&&!g.f)delete prog[p.lab];store.set(S.doc.progKey,prog);showAnswer(true);drawRail()}
 
 /* ---------- navigation ---------- */
+function updateHash(){const p=cur();if(!p)return;const h='p'+norm(p.lab);if(location.hash.slice(1)!==h)history.replaceState(null,'','#'+h)}
 function go(si,pi,scroll){
-  const setChanged=si!==S.si;S.si=si;S.pi=Math.max(0,Math.min(pi,sets[si].p.length-1));
+  if(!S.sets[si])return;
+  const setChanged=si!==S.si;S.si=si;S.pi=Math.max(0,Math.min(pi,S.sets[si].p.length-1));
   if(setChanged)buildPages();else{drawBand();drawRail()}
   showAnswer();
-  if(scroll)requestAnimationFrame(scrollToProblem);
-  const h='p'+id(sets[S.si],sets[S.si].p[S.pi]).toLowerCase();
-  if(location.hash.slice(1)!==h)history.replaceState(null,'','#'+h);
-  store.set('lm-last-v1',[S.si,S.pi]);
+  if(scroll)requestAnimationFrame(()=>scrollToProblem());
+  updateHash();store.set(S.doc.lastKey,[S.si,S.pi]);
   document.querySelector('.grid button.cur')?.scrollIntoView({block:'nearest'});
 }
-function step(d){let si=S.si,pi=S.pi+d;if(pi<0){if(si===0)return;si--;pi=sets[si].p.length-1}else if(pi>=sets[si].p.length){if(si===sets.length-1)return;si++;pi=0}go(si,pi,true)}
-function find(str){const m=/^\s*p?(\d{1,2})(r?)\s*[-.\s]\s*(\d{1,2})\s*$/i.exec(str||'');if(!m)return null;const sid=m[1]+(m[2]?'R':'');const si=sets.findIndex(s=>s.id===sid);if(si<0)return null;const pi=sets[si].p.findIndex(p=>p[0]===+m[3]);return pi<0?null:[si,pi]}
-$('goForm').onsubmit=e=>{e.preventDefault();const r=find($('goIn').value);if(r){go(r[0],r[1],true);$('goIn').value='';$('goIn').blur();showTab('prob')}else{$('goIn').value='';$('goIn').placeholder='Not found: try 3R-2'}};
+function step(d){if(!S.sets.length)return;let si=S.si,pi=S.pi+d;if(pi<0){if(si===0)return;si--;pi=S.sets[si].p.length-1}else if(pi>=S.sets[si].p.length){if(si===S.sets.length-1)return;si++;pi=0}go(si,pi,true)}
+function find(str){
+  const q=norm(str);if(!q)return null;
+  for(let i=0;i<S.sets.length;i++){const j=S.sets[i].p.findIndex(p=>norm(p.lab)===q);if(j>=0)return[i,j]}
+  if(S.sets.length===1&&/^\d+$/.test(q)){const j=S.sets[0].p.findIndex(p=>p.n===+q);if(j>=0)return[0,j]}
+  return null;
+}
+$('goForm').onsubmit=e=>{e.preventDefault();const r=find($('goIn').value);if(r){go(r[0],r[1],true);$('goIn').value='';$('goIn').blur();showTab('prob')}else{$('goIn').value='';$('goIn').placeholder='Not found: try '+(S.sets[0]?.p[0]?.lab||'1-1')}};
 $('prevP').onclick=()=>step(-1);$('nextP').onclick=()=>step(1);
-$('prevSet').onclick=()=>S.si>0&&go(S.si-1,0,true);$('nextSet').onclick=()=>S.si<sets.length-1&&go(S.si+1,0,true);
+$('prevSet').onclick=()=>S.si>0&&go(S.si-1,0,true);$('nextSet').onclick=()=>S.si<S.sets.length-1&&go(S.si+1,0,true);
 document.addEventListener('keydown',e=>{
   if(e.target.closest('input')||e.metaKey||e.ctrlKey||e.altKey)return;
   if(e.key==='ArrowRight'||e.key==='j'){e.preventDefault();step(1)}
@@ -347,21 +589,21 @@ function closeSets(){app.classList.remove('sets')}
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b)showTab(b.dataset.t)};
 
 /* ---------- search over problem text ---------- */
-async function indexText(){
-  for(const s of sets){for(let n=s.q[0];n<=s.q[1];n++){
-    if(!S.pdf)return;let tc;try{tc=await(await S.pdf.getPage(n)).getTextContent()}catch{continue}
-    for(const it of tc.items){const y=H-it.transform[5]-(it.height||10);let k=-1;
-      s.p.forEach((p,j)=>{if(p[2]&&(p[2][0]<n||(p[2][0]===n&&p[2][1]-6<=y)))k=j});
-      if(k<0)continue;const key=id(s,s.p[k]);S.text[key]=(S.text[key]||'')+it.str+(it.hasEOL?' ':'')}
-  }}
+function buildText(){
+  S.text={};if(!S.pages)return;
+  for(const s of S.sets)for(let n=s.q[0];n<=s.q[1];n++){
+    const P=S.pages[n-1];if(!P)continue;
+    for(const L of P.lines){if(L.ft)continue;let k=-1;s.p.forEach((p,j)=>{if(p.q&&(p.q[0]<n||(p.q[0]===n&&p.q[1]-6<=L.top)))k=j});if(k<0)continue;const lab=s.p[k].lab;S.text[lab]=(S.text[lab]||'')+L.t+' '}
+  }
   if($('q').value)search();
 }
 function search(){
   const q=$('q').value.trim().toLowerCase();if(q.length<3){$('res').innerHTML='';return}
-  if(!S.pdf){$('res').innerHTML='<li class="legend">Open the PDF to search.</li>';return}
+  if(!S.pdf){$('res').innerHTML='<li class="legend">Open a PDF to search.</li>';return}
+  if(!S.pages){$('res').innerHTML='<li class="legend">Still reading the PDF…</li>';return}
   const out=[];
   for(const [k,t] of Object.entries(S.text)){const i=t.toLowerCase().indexOf(q);if(i<0)continue;out.push([k,t.slice(Math.max(0,i-30),i+60)]);if(out.length>=25)break}
-  $('res').innerHTML=out.length?out.map(([k,sn])=>`<li><button data-k="${esc(k)}"><b>${esc(k)}</b>…${esc(sn)}…</button></li>`).join(''):'<li class="legend">No matches yet.</li>';
+  $('res').innerHTML=out.length?out.map(([k,sn])=>`<li><button data-k="${esc(k)}"><b>${esc(k)}</b>…${esc(sn)}…</button></li>`).join(''):'<li class="legend">No matches.</li>';
 }
 let st;$('q').addEventListener('input',()=>{clearTimeout(st);st=setTimeout(search,150)});
 $('res').onclick=e=>{const b=e.target.closest('button');if(!b)return;const r=find(b.dataset.k);if(r){go(r[0],r[1],true);closeSets();showTab('prob')}};
@@ -373,10 +615,10 @@ $('ansBtn').onclick=toggleAns;$('strip').onclick=toggleAns;
 applyAns();
 
 /* ---------- start ---------- */
-const start=find(location.hash.slice(1))||store.get('lm-last-v1',[0,0]);
-S.si=Math.min(start[0]||0,sets.length-1);S.pi=start[1]||0;
-buildPages();showAnswer();
-loadBuf().then(b=>{if(b)openBuf(b,false)});
+const start=find(location.hash.slice(1))||store.get(MANUAL_DOC.lastKey,[0,0]);
+S.si=Math.min(start[0]||0,S.sets.length-1);S.pi=start[1]||0;
+drawBrand();buildPages();showAnswer();drawDocInfo();
+loadBuf().then(v=>{if(!v)return;const buf=v instanceof ArrayBuffer?v:v.buf,name=v instanceof ArrayBuffer?"Learner's Manual":v.name;if(buf)openBuf(buf,name,false)});
 }
 </script>
 </body>
