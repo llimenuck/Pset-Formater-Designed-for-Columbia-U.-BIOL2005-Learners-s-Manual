@@ -7,6 +7,7 @@ A study app for problem-set PDFs: jump to any problem and check its answer from 
 - Jump to any problem by typing its number (like `7-11`)
 - The problem and its answer are shown side by side
 - Answers stay hidden under a card until you want to peek
+- Zoom in and out on the problem pages and the answer
 - Mark problems done or flag them for review
 - Search the text of the problems
 - Works with other problem-set PDFs, with or without an answer key
